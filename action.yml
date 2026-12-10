@@ -1,0 +1,96 @@
+name: "CORTEX Dependency Check"
+description: "Check package.json dependency changes against CORTEX project rules, npm lifecycle facts, and Baseline replacements."
+inputs:
+  base:
+    description: "Base Git ref to diff against (e.g. origin/main)."
+    required: false
+    default: "origin/main"
+  head:
+    description: "Head Git ref (default HEAD)."
+    required: false
+    default: "HEAD"
+  requirements:
+    description: "Comma-separated project requirement keys (free,noAccount,noCard,browserOnly,commercial)."
+    required: false
+    default: ""
+  starter:
+    description: "Optional CORTEX starter slug (image-resizer, weather-chart, markdown-notes, caption-lookup, transit-lookup)."
+    required: false
+    default: ""
+  api-url:
+    description: "CORTEX API origin."
+    required: false
+    default: "https://pomfret-coding-index.vercel.app"
+  comment:
+    description: "Post or update a sticky PR comment with the Markdown report (same-repository PRs only; requires pull-requests: write)."
+    required: false
+    default: "true"
+  github-token:
+    description: "Token the comment step uses."
+    required: false
+    default: ${{ github.token }}
+outputs:
+  status:
+    description: "Overall check status: pass (exit 0), fail (exit 1: a retired package, a failing advisory or a requirement conflict) or error (any other exit)."
+    value: ${{ steps.run.outputs.status }}
+  exit_code:
+    description: "The exit code of cortex-check."
+    value: ${{ steps.run.outputs.exit_code }}
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 22
+    - name: Run cortex-check
+      id: run
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        CORTEX_API_URL: ${{ inputs.api-url }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_HEAD: ${{ inputs.head }}
+        INPUT_REQUIREMENTS: ${{ inputs.requirements }}
+        INPUT_STARTER: ${{ inputs.starter }}
+      run: |
+        args=(--base "$INPUT_BASE" --head "$INPUT_HEAD" --markdown)
+        if [ -n "$INPUT_STARTER" ]; then
+          args+=(--starter "$INPUT_STARTER")
+        fi
+        IFS=',' read -ra reqs <<< "$INPUT_REQUIREMENTS"
+        for req in "${reqs[@]}"; do
+          req="${req// /}"
+          if [ -n "$req" ]; then
+            args+=(--require "$req")
+          fi
+        done
+        set +e
+        node "$ACTION_PATH/bin/cortex-check.mjs" "${args[@]}" > cortex-report.md
+        code=$?
+        set -e
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$code" -eq 0 ]; then echo "status=pass" >> "$GITHUB_OUTPUT";
+        elif [ "$code" -eq 1 ]; then echo "status=fail" >> "$GITHUB_OUTPUT";
+        else echo "status=error" >> "$GITHUB_OUTPUT"; fi
+        if [ "$code" -ne 0 ]; then
+          cat cortex-report.md || true
+          exit "$code"
+        fi
+    - name: Post sticky PR comment
+      if: always() && inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && hashFiles('cortex-report.md') != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        [ -s cortex-report.md ] || exit 0
+        { echo '<!-- cortex-dependency-check -->'; cat cortex-report.md; } > cortex-comment.md
+        id="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
+          --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- cortex-dependency-check -->"))) | .id' | sed -n 1p)"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@cortex-comment.md > /dev/null
+        else
+          gh api "repos/$REPO/issues/$PR_NUMBER/comments" -F body=@cortex-comment.md > /dev/null
+        fi

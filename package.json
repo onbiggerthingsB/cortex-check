@@ -1,0 +1,29 @@
+{
+  "name": "cortex-check",
+  "version": "0.1.0",
+  "description": "Zero-clone CLI and GitHub Action to check package.json dependency changes against CORTEX rules, npm lifecycle facts, and Baseline replacements.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "bin": {
+    "cortex-check": "./bin/cortex-check.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "action.yml",
+    "README.md"
+  ],
+  "keywords": [
+    "cortex",
+    "npm",
+    "dependencies",
+    "guardrail",
+    "mcp",
+    "claude-code",
+    "cursor",
+    "agents"
+  ]
+}
