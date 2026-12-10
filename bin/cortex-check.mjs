@@ -9,8 +9,8 @@ const HELP = `cortex-check — check package.json dependency changes with CORTEX
 
 Usage:
   cortex-check [options]              Check staged or branch package.json diffs
-  cortex-check init [options]         Scaffold AGENTS.md, CLAUDE.md, Cursor rule and Claude hook (the GitHub Action
-                                      workflow arrives with the action pin refresh)
+  cortex-check init [options]         Scaffold AGENTS.md, CLAUDE.md, Cursor rule, Claude hook and the GitHub
+                                      Action workflow
 
 Check options:
   --repo PATH        Target Git repository (default: current directory)

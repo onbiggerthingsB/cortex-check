@@ -1,10 +1,10 @@
 # `cortex-check`
 
-Zero-dependency Node 22 CLI and reusable GitHub Action that checks `package.json` dependency diffs against **CORTEX** project requirements, dated npm lifecycle facts, and Baseline native replacements — without cloning the CORTEX repository.
+Zero-dependency Node 22 CLI and reusable GitHub Action that checks `package.json` dependency diffs against **CORTEX** project requirements, dated npm lifecycle facts, and Baseline native replacements — without cloning the CORTEX repository. It is published at [onbiggerthingsB/cortex-check](https://github.com/onbiggerthingsB/cortex-check), a copy of the `packages/cortex-check` folder in CORTEX's own repository, under the MIT licence.
 
 ## Quick Start
 
-**The CLI is not published to npm yet.** Don't run `npx cortex-check`: that npm name isn't CORTEX's, so it would run someone else's package. Run it from a clone of this repository (`<clone>` is where you cloned it; it needs Node 22 and no install step):
+**The CLI is not published to npm yet.** Don't run `npx cortex-check`: that npm name isn't CORTEX's, so it would run someone else's package. Run it from a clone of [onbiggerthingsB/cortex-check](https://github.com/onbiggerthingsB/cortex-check) (`<clone>` is where you cloned it; it needs Node 22 and no install step):
 
 Check staged `package.json` changes in any Git repository:
 
@@ -24,17 +24,25 @@ Scaffold `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/cortex.mdc`, `.claude/settings
 node <clone>/bin/cortex-check.mjs init --require free --require noAccount --require browserOnly
 ```
 
-`init` holds back `.github/workflows/cortex-check.yml` for now and says why: the action commit it would pin runs an older CLI that can send local file paths. The workflow arrives with the pin refresh, when `CORTEX_ACTION_REF` points at a fixed commit. It uses the composite action pinned to a full commit SHA:
+`init` also writes `.github/workflows/cortex-check.yml`. It runs this composite action, pinned to a full commit SHA of the public repository (`CORTEX_ACTION_REF` in `lib/rules-pack.mjs` names the commit it writes). Use that workflow if you can. One you write yourself needs the full history checked out, so the base branch exists, and `pull-requests: write` for the comment:
 
 ```yaml
-- uses: onbiggerthingsB/cortex-check@<40-character commit SHA>
-  with:
-    base: origin/main
+permissions:
+  contents: read
+  pull-requests: write
+# ...
+    steps:
+      - uses: actions/checkout@<40-character commit SHA>
+        with:
+          fetch-depth: 0
+      - uses: onbiggerthingsB/cortex-check@<40-character commit SHA>
+        with:
+          base: origin/main
 ```
 
 The action sets up Node 22, fails the job when `cortex-check` exits non-zero, and has two outputs: `status` (`pass`, `fail` or `error`) and `exit_code`. It posts its sticky comment only on pull requests from the same repository.
 
-`init` writes the same files the CORTEX site's rules pack shows (both come from `lib/rules-pack.mjs`; the site's pack always uses the public address, and `init --api` uses the origin you give it, falling back to the public address with a note for a local preview). It keeps a file that already exists unless you pass `--force`, merges `.claude/settings.json` instead of replacing it (the hook is added once, everything else is kept), writes the hook only when that file registers it, and never writes through a symbolic link.
+`init` writes the same files the CORTEX site's rules pack will show once CORTEX has its own address (both come from `lib/rules-pack.mjs`; the site's pack always uses the public address, and `init --api` uses the origin you give it, falling back to the public address with a note for a local preview). It keeps a file that already exists unless you pass `--force`, merges `.claude/settings.json` instead of replacing it (the hook is added once, everything else is kept), writes the hook only when that file registers it, and never writes through a symbolic link.
 
 ## The Claude Code hook
 
@@ -47,7 +55,7 @@ It sends what the CLI sends (below), embeds `lib/versions.mjs` to decide it, and
 
 Where its output goes: a blocked call (exit 2) gives CORTEX's reason on stderr, which Claude Code shows the model. A call it lets through (exit 0) has nothing on stderr; its cautions (`CORTEX cautions for this change:` and one line per caution) and its `[cortex-guard]` notes go to Claude as one JSON object on stdout, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"…"}}`, which Claude Code gives the model next to the tool's result. The notes come first, then the cautions. The text is cut at a whole line to 8,000 characters, ending with `(n more not shown)`, so a long list of cautions is cut before any note. The object has no `permissionDecision`, so your own permission prompts are unchanged. With nothing to say, the hook prints nothing.
 
-**Not checked:** a `package.json` written any other way, such as a heredoc (`cat > package.json <<EOF`), `sed -i`, a script, or an editor outside Claude Code. `cortex-check --staged` (and the workflow, once it arrives) still checks those changes before they merge.
+**Not checked:** a `package.json` written any other way, such as a heredoc (`cat > package.json <<EOF`), `sed -i`, a script, or an editor outside Claude Code. `cortex-check --staged` (and the workflow) still checks those changes before they merge.
 
 ## Privacy
 
