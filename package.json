@@ -1,5 +1,6 @@
 {
   "name": "cortex-check",
+  "private": true,
   "version": "0.1.0",
   "description": "Zero-clone CLI and GitHub Action to check package.json dependency changes against CORTEX rules, npm lifecycle facts, and Baseline replacements.",
   "type": "module",

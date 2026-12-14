@@ -4,7 +4,7 @@
 export const DEFAULT_ORIGIN: string;
 
 export type RulesPackRequirementKey = "free" | "noAccount" | "noCard" | "browserOnly" | "commercial";
-export type RulesPackStarterSlug = "weather-chart" | "markdown-notes" | "image-resizer" | "caption-lookup" | "transit-lookup";
+export type RulesPackStarterSlug = "weather-chart" | "markdown-notes" | "image-resizer" | "caption-lookup" | "transit-lookup" | "homework-dashboard" | "csv-explorer" | "flashcard-study" | "timeline-builder";
 export type RulesPackFileId = "agents" | "claude" | "cursor" | "claude-settings" | "claude-hook" | "github-workflow";
 
 export type RulesPackFile = {

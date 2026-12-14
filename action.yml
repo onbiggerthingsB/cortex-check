@@ -14,13 +14,17 @@ inputs:
     required: false
     default: ""
   starter:
-    description: "Optional CORTEX starter slug (image-resizer, weather-chart, markdown-notes, caption-lookup, transit-lookup)."
+    description: "Optional CORTEX starter slug, for example image-resizer or weather-chart."
     required: false
     default: ""
   api-url:
     description: "CORTEX API origin."
     required: false
     default: "https://pomfret-coding-index.vercel.app"
+  strict:
+    description: "Fail the job when any dependency is unverified (exit 2)."
+    required: false
+    default: "false"
   comment:
     description: "Post or update a sticky PR comment with the Markdown report (same-repository PRs only; requires pull-requests: write)."
     required: false
@@ -31,7 +35,7 @@ inputs:
     default: ${{ github.token }}
 outputs:
   status:
-    description: "Overall check status: pass (exit 0), fail (exit 1: a retired package, a failing advisory or a requirement conflict) or error (any other exit)."
+    description: "Overall check status: pass (exit 0), fail (exit 1: a retired package, a failing advisory or a requirement conflict) unknown (exit 2) or error (any other exit)."
     value: ${{ steps.run.outputs.status }}
   exit_code:
     description: "The exit code of cortex-check."
@@ -52,6 +56,7 @@ runs:
         INPUT_BASE: ${{ inputs.base }}
         INPUT_HEAD: ${{ inputs.head }}
         INPUT_REQUIREMENTS: ${{ inputs.requirements }}
+        INPUT_STRICT: ${{ inputs.strict }}
         INPUT_STARTER: ${{ inputs.starter }}
       run: |
         args=(--base "$INPUT_BASE" --head "$INPUT_HEAD" --markdown)
@@ -65,26 +70,30 @@ runs:
             args+=(--require "$req")
           fi
         done
+        report_dir="$(mktemp -d "$RUNNER_TEMP/cortex.XXXXXXXX")"
+        printf 'report_dir=%s\n' "$report_dir" >> "$GITHUB_OUTPUT"
         set +e
-        node "$ACTION_PATH/bin/cortex-check.mjs" "${args[@]}" > cortex-report.md
+        node "$ACTION_PATH/bin/cortex-check.mjs" "${args[@]}" --strict > "$report_dir/cortex-report.md"
         code=$?
         set -e
         echo "exit_code=$code" >> "$GITHUB_OUTPUT"
         if [ "$code" -eq 0 ]; then echo "status=pass" >> "$GITHUB_OUTPUT";
         elif [ "$code" -eq 1 ]; then echo "status=fail" >> "$GITHUB_OUTPUT";
+        elif [ "$code" -eq 2 ]; then
+          echo "status=unknown" >> "$GITHUB_OUTPUT"
+          if [ "$INPUT_STRICT" != "true" ]; then exit 0; fi
         else echo "status=error" >> "$GITHUB_OUTPUT"; fi
-        if [ "$code" -ne 0 ]; then
-          cat cortex-report.md || true
-          exit "$code"
-        fi
+        exit "$code"
     - name: Post sticky PR comment
-      if: always() && inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && hashFiles('cortex-report.md') != ''
+      if: always() && inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.run.outputs.report_dir != '' && steps.run.outputs.status != 'error'
       shell: bash
       env:
+        REPORT_DIR: ${{ steps.run.outputs.report_dir }}
         GH_TOKEN: ${{ inputs.github-token }}
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
+        cd -- "$REPORT_DIR"
         [ -s cortex-report.md ] || exit 0
         { echo '<!-- cortex-dependency-check -->'; cat cortex-report.md; } > cortex-comment.md
         id="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
